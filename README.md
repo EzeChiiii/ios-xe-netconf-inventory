@@ -38,23 +38,6 @@ This tool connects to a Cisco IOS XE device and:
 
 ---
 
-## 📦 Output Example
-
-```json
-{
-  "GigabitEthernet1": {
-    "type": "GigabitEthernet",
-    "name": "1",
-    "admin_status": "up",
-    "oper_status": "up"
-  },
-  "Loopback0": {
-    "type": "Loopback",
-    "name": "0",
-    "admin_status": "up",
-    "oper_status": "up"
-  }
-}
 
 
 ## 🛠️ Installation
@@ -66,7 +49,7 @@ source .venv/bin/activate
 
 pip install -r requirements.txt
 
-▶️ Usage
+## ▶️ Usage
 
 python get_inventory.py
 
@@ -77,7 +60,7 @@ Collect interface data
 Merge config and state
 Print and save JSON output
 
-🌐 Network Environment
+## 🌐 Network Environment
 
 This project was tested using:
 
@@ -111,3 +94,53 @@ Convert into reusable Python packa
 
 Network Automation Engineer (in training)
 Focused on IOS XE programmability, NETCONF, and infrastructure automation
+
+## RESTCONF vs NETCONF Comparison
+
+This repo originally focused on NETCONF for IOS-XE automation. To better
+understand model-driven automation, I implemented the same core workflows
+using RESTCONF as well, located in `ios-xe-restconf-labs/`.
+
+| | NETCONF (root of repo) | RESTCONF (`ios-xe-restconf-labs/`) |
+|---|---|---|
+| Transport | SSH | HTTPS |
+| Data format | XML | JSON |
+| Auth | SSH credentials | HTTP Basic Auth (per request) |
+| Data model | YANG (`Cisco-IOS-XE-native`) | Same YANG models, exposed as REST endpoints |
+| Client library | `ncclient` | `requests` |
+
+### What's in `ios-xe-restconf-labs/`
+
+- `restconf_client.py` — shared `get`/`put`/`patch`/`delete` helpers, same
+  role as `netconf_client.py` plays for the NETCONF scripts
+- `config.py` — connection details (router IP, credentials, headers)
+- `get_hostname.py`, `get_interfaces.py` — read-only inventory pulls
+- `create_loopback.py`, `modify_loopback.py`, `delete_loopback.py` —
+  full CRUD lifecycle for a Loopback interface via RESTCONF
+
+### Change Management: Pre & Post Validation
+
+Also added a change-management workflow that wraps a config push with
+before/after validation, so every change leaves an audit trail instead
+of just "trust me, it worked":
+
+- `target_config.py` — defines what's being changed and to what value
+- `snapshot_utils.py` — shared snapshot/diff helpers
+- `pre_check.py` — snapshots the full interface tree before the change
+- `apply_change.py` — pushes the change via RESTCONF PUT
+- `post_check.py` — snapshots the interface tree after the change
+- `validate_change.py` — confirms the target landed with the exact
+  intended values, and diffs the full tree to flag any unintended
+  side effects elsewhere on the device
+
+Run order:
+\`\`\`bash
+cd ios-xe-restconf-labs
+python pre_check.py
+python apply_change.py
+python post_check.py
+python validate_change.py
+\`\`\`
+
+Each run is tagged with a timestamp-based run ID, and snapshots +
+a diff report are saved to `outputs/` for auditability.
